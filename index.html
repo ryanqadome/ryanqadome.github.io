@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مُذكِّر الصلاة - مواقيت الصلاة والتذكير بها</title>
+<meta name="description" content="مواقيت الصلاة حسب مدينتك مع عدّ تنازلي وتنبيه قبل كل صلاة.">
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f8;--ink:#17213d;--mute:#56607c;--card:#fff;--line:#d5dcea;--hi:#f2b84b;--sky:#243066;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1530;--ink:#eef0fa;--mute:#a5adcc;--card:#19213f;--line:#2e385e;--sky:#2b3875}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1530;--ink:#eef0fa;--mute:#a5adcc;--card:#19213f;--line:#2e385e;--sky:#2b3875}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1,.big,h2{font-family:"Reem Kufi",Tahoma,sans-serif}
+h1{font-size:1.5rem;margin:.2rem 0 .8rem}
+.hero{background:var(--sky);color:#fff;border-radius:11rem 11rem 1rem 1rem;text-align:center;padding:3rem 1rem 1.5rem}
+h2{margin:0;font-size:2.2rem;color:var(--hi)}
+.big{font-size:3.2rem;font-variant-numeric:tabular-nums;direction:ltr}
+ul{list-style:none;padding:0;margin:1rem 0}
+li{display:flex;justify-content:space-between;padding:.7rem 1rem;border-bottom:1px solid var(--line)}
+li.next{background:var(--card);border-inline-start:4px solid var(--hi);font-weight:600}
+label{display:block;margin:.6rem 0;color:var(--mute)}
+select,button{width:100%;font:inherit;padding:.6rem;border-radius:.5rem;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--hi);color:#17213d;font-weight:600;border:0;margin-top:.5rem;cursor:pointer}
+p{color:var(--mute);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>مُذكِّر الصلاة</h1>
+<section class="hero">
+<div id="label">الصلاة القادمة</div>
+<h2 id="name">…</h2>
+<div class="big" id="count">00:00:00</div>
+<div id="date"></div>
+</section>
+<p id="msg" role="status" aria-live="polite"></p>
+<ul id="list"></ul>
+<label>المدينة<select id="city"></select></label>
+<label>طريقة الحساب<select id="method">
+<option value="18,17.5">رابطة العالم الإسلامي (18° / 17°)</option>
+<option value="19.5,17.5">الهيئة المصرية</option>
+<option value="18.5,m90">أم القرى</option>
+<option value="18,18,5">الأوقاف الأردنية (تقريبية)</option>
+</select></label>
+<label>ذكّرني<select id="before"><option value="0">عند دخول الوقت</option><option value="5">قبل 5 دقائق</option><option value="10" selected>قبل 10 دقائق</option><option value="15">قبل 15 دقيقة</option></select></label>
+<button id="on">فعّل التنبيه</button>
+<p>التنبيه يعمل ما دامت الصفحة مفتوحة والشاشة غير مقفلة. المواقيت محسوبة فلكياً وقد تختلف دقائق عن أذان مسجدك.</p>
+</main>
+<script>
+const C=[["عمّان",31.95,35.93,"Asia/Amman"],["القدس",31.78,35.23,"Asia/Jerusalem"],["غزة",31.5,34.47,"Asia/Gaza"],["دمشق",33.51,36.29,"Asia/Damascus"],["بيروت",33.89,35.5,"Asia/Beirut"],["بغداد",33.31,44.36,"Asia/Baghdad"],["مكة المكرمة",21.39,39.86,"Asia/Riyadh"],["المدينة المنورة",24.47,39.61,"Asia/Riyadh"],["الرياض",24.71,46.68,"Asia/Riyadh"],["دبي",25.2,55.27,"Asia/Dubai"],["الدوحة",25.29,51.53,"Asia/Qatar"],["الكويت",29.38,47.99,"Asia/Kuwait"],["القاهرة",30.04,31.24,"Africa/Cairo"],["تونس",36.81,10.18,"Africa/Tunis"],["الجزائر",36.75,3.06,"Africa/Algiers"],["الرباط",34.02,-6.84,"Africa/Casablanca"],["إسطنبول",41.01,28.98,"Europe/Istanbul"]];
+const $=id=>document.getElementById(id),R=Math.PI/180,sin=x=>Math.sin(x*R),cos=x=>Math.cos(x*R);
+C.forEach((c,i)=>$("city").add(new Option(c[0],i)));
+for(const k of ["city","method","before"]){
+ try{const v=localStorage.getItem(k);if(v!==null)$(k).value=v}catch(e){}
+ $(k).onchange=()=>{try{localStorage.setItem(k,$(k).value)}catch(e){}tick()};
+}
+function times(c,offset){
+ const [,lat,lng,tz]=c;
+ const [y,m,d]=new Intl.DateTimeFormat("en-CA",{timeZone:tz}).format(new Date()).split("-").map(Number);
+ const base=Date.UTC(y,m-1,d+offset),D=base/864e5+2440588-2451545-lng/360;
+ const g=357.529+.98560028*D,q=(280.459+.98564736*D)%360,L=q+1.915*sin(g)+.02*sin(2*g),e=23.439-36e-8*D;
+ const ra=Math.atan2(cos(e)*sin(L),cos(L))/R/15,dec=Math.asin(sin(e)*sin(L))/R;
+ let eq=q/15-ra;eq=((eq+36)%24)-12;
+ const noon=12-lng/15-eq;
+ const H=a=>Math.acos((sin(a)-sin(lat)*sin(dec))/(cos(lat)*cos(dec)))/R/15;
+ const [f,i,extra=0]=$("method").value.split(",");
+ const set=noon+H(-.833),asr=Math.atan(1/(1+Math.tan(Math.abs(lat-dec)*R)))/R,mag=set+extra/60;
+ return [["الفجر",noon-H(-f)],["الشروق",noon-H(-.833)],["الظهر",noon],["العصر",noon+H(asr)],["المغرب",mag],["العشاء",i[0]=="m"?set+i.slice(1)/60:noon+H(-i)]].map(([n,h])=>({n,t:base+h*36e5}));
+}
+let ctx,armed=false,done="";
+function beep(){if(!ctx)return;[0,.5,1].forEach((s,k)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+s;o.frequency.value=[523,659,784][k];g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.9);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+1)})}
+$("on").onclick=()=>{
+ try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();beep()}catch(e){}
+ try{Notification.requestPermission().catch(()=>{})}catch(e){}
+ armed=true;$("on").textContent="التنبيه مفعّل";$("msg").textContent="ستسمع نغمة قبل كل صلاة حسب اختيارك.";
+};
+function tick(){
+ const c=C[$("city").value],now=Date.now(),today=times(c,0);
+ const next=[...today,...times(c,1)].find(p=>p.n!="الشروق"&&p.t>now);
+ const fmt=t=>new Intl.DateTimeFormat("ar-u-nu-latn",{timeZone:c[3],hour:"numeric",minute:"2-digit"}).format(t);
+ $("name").textContent=next.n;
+ const s=Math.floor((next.t-now)/1000);
+ $("count").textContent=[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,"0")).join(":");
+ $("date").textContent=new Intl.DateTimeFormat("ar-u-ca-islamic-umalqura-nu-latn",{timeZone:c[3],dateStyle:"long"}).format(now);
+ $("list").innerHTML=today.map(p=>`<li class="${p.n==next.n?"next":""}"><span>${p.n}</span><span>${fmt(p.t)}</span></li>`).join("");
+ const key=next.n+next.t+$("before").value;
+ if(armed&&done!=key&&next.t-now<=$("before").value*6e4+1000){
+  done=key;beep();
+  const text=s>60?`صلاة ${next.n} بعد ${Math.ceil(s/60)} دقائق`:`حان الآن وقت صلاة ${next.n}`;
+  $("msg").textContent=text;
+  try{new Notification(text)}catch(e){}
+ }
+}
+tick();setInterval(tick,1000);
+</script>
+</body>
+</html>
